@@ -1,0 +1,535 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ZONA XPRESS - Digital Printing System</title>
+    
+    <!-- Memuat React & ReactDOM -->
+    <script src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+    <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+    
+    <!-- Memuat Babel & Tailwind -->
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- Memuat Firebase Compat -->
+    <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-auth-compat.js"></script>
+
+    <style>
+        @media print { 
+            .no-print { display: none !important; } 
+            .print-invoice { width: 76mm; padding: 2mm; margin: 0; } 
+            body { background: white; }
+        }
+        .fade-in { animation: fadeIn 0.3s ease-in-out; }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+        
+        ::-webkit-scrollbar { width: 6px; }
+        ::-webkit-scrollbar-track { background: #f1f1f1; }
+        ::-webkit-scrollbar-thumb { background: #orange-500; border-radius: 10px; }
+        ::-webkit-scrollbar-thumb:hover { background: #ea580c; }
+
+        .toast-enter { animation: slideIn 0.3s ease-out; }
+        @keyframes slideIn { from { transform: translate(-50%, 100%); opacity: 0; } to { transform: translate(-50%, 0); opacity: 1; } }
+    </style>
+</head>
+<body class="bg-slate-50">
+    <div id="root"></div>
+
+    <script type="text/babel" data-presets="env,react">
+        const firebaseConfig = typeof __firebase_config !== 'undefined' 
+            ? JSON.parse(__firebase_config) 
+            : {
+                apiKey: "AIzaSyDSQZHR-9VmPs2vLvOovam1hhxFCymYIWQ",
+                authDomain: "zx-orderflow.firebaseapp.com",
+                projectId: "zx-orderflow",
+                storageBucket: "zx-orderflow.firebasestorage.app",
+                messagingSenderId: "576237720561",
+                appId: "1:576237720561:web:1db82ead6192218d82ea50"
+            };
+        
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+
+        const { useState, useEffect, useMemo } = React;
+
+        const getLocalDate = (date = new Date()) => {
+            const year = date.getFullYear();
+            const month = String(date.getMonth() + 1).padStart(2, '0');
+            const day = String(date.getDate()).padStart(2, '0');
+            return `${year}-${month}-${day}`;
+        };
+
+        const Icon = ({ name, size = 20, className = "" }) => {
+            const icons = {
+                Logo: (
+                    <g>
+                        <path d="M5 19L19 5M19 5H9M19 5V15" strokeWidth="3" />
+                    </g>
+                ),
+                Plus: <path d="M5 12h14m-7-7v14" />,
+                Trash2: <path d="M3 6h18m-2 0v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6m3 0V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2m-6 9h4m-4-4h4" />,
+                Edit3: <path d="M12 20h9m-11-13L3 14v4h4L18 7m-3-3l3 3" />,
+                CheckCircle: <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14m.93 1.14L12 11.27l-2-2" />,
+                ShoppingCart: <path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Zm0 4h12m-9 5a3 3 0 1 0 6 0" />,
+                Package: <path d="M16.5 9.4 7.5 4.21m9 5.19L16.5 21m0-11.6L21 7.5m-4.5 1.9-9-5.2m9 5.2-9 5.2m0 0L3 7.5m4.5 1.9v11.6m0-11.6L12 12m0 0 4.5-2.6m-4.5 2.6V21" />,
+                Printer: <path d="M6 9V2h12v7M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2m-12 0v4h12v-4" />,
+                Truck: (
+                    <g>
+                        <path d="M14 18V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v11a1 1 0 0 0 1 1h2" />
+                        <path d="M14 18h4l4-5v-5a1 1 0 0 0-1-1h-3.93a2 2 0 0 1-1.66.9l-.41 3.1a2 2 0 0 1-2 1.72" />
+                        <circle cx="7" cy="18" r="2" />
+                        <circle cx="18" cy="18" r="2" />
+                    </g>
+                ),
+                Search: (
+                    <g>
+                        <circle cx="11" cy="11" r="8" />
+                        <path d="m21 21-4.3-4.3" />
+                    </g>
+                ),
+                Lock: (
+                    <g>
+                        <rect width="18" height="11" x="3" y="11" rx="2" ry="2" />
+                        <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+                    </g>
+                ),
+                Unlock: (
+                    <g>
+                        <rect width="18" height="11" x="3" y="11" rx="2" ry="2" />
+                        <path d="M7 11V7a5 5 0 0 1 9.9-1" />
+                    </g>
+                ),
+                Loader2: <path d="M21 12a9 9 0 1 1-6.21-8.56" />,
+                Download: <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4m4-5 5 5 5-5m-5 5V3" />,
+                Calendar: (
+                    <g>
+                        <rect width="18" height="18" x="3" y="4" rx="2" ry="2" />
+                        <path d="M16 2v4M8 2v4M3 10h18" />
+                    </g>
+                ),
+                Check: <path d="M20 6 9 17l-5-5" />,
+                File: (
+                    <g>
+                        <path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z" />
+                        <polyline points="14 2 14 8 20 8" />
+                    </g>
+                )
+            };
+            return (
+                <svg xmlns="http://www.w3.org/2000/svg" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
+                    {icons[name] || null}
+                </svg>
+            );
+        };
+
+        const firebase = window.firebase;
+        const app = firebase.apps.length ? firebase.app() : firebase.initializeApp(firebaseConfig);
+        const auth = firebase.auth();
+        const db = firebase.firestore();
+        
+        const ADMIN_PASSWORD = "Sc094071";
+
+        const App = () => {
+            const [user, setUser] = useState(null);
+            const [role, setRole] = useState('sales');
+            const [loading, setLoading] = useState(true);
+            const [searchTerm, setSearchTerm] = useState('');
+            const [machines, setMachines] = useState([]);
+            const [products, setProducts] = useState([]);
+            const [orders, setOrders] = useState([]);
+            const [adminTab, setAdminTab] = useState('reports');
+            
+            const [dateRange, setDateRange] = useState({ 
+                start: getLocalDate(), 
+                end: getLocalDate() 
+            });
+
+            const [newMachineName, setNewMachineName] = useState('');
+            const [newProduct, setNewProduct] = useState({ name: '', price: 0, machineId: '' });
+            const [editingOrder, setEditingOrder] = useState(null);
+            const [showInvoice, setShowInvoice] = useState(null);
+            const [isAdminAuthenticated, setIsAdminAuthenticated] = useState(false);
+            const [showAdminLogin, setShowAdminLogin] = useState(false);
+            const [passwordInput, setPasswordInput] = useState('');
+            const [toast, setToast] = useState(null);
+            const [newOrder, setNewOrder] = useState({
+                customer: '',
+                items: [{ productId: '', fileName: '', quantity: 1, isDone: false, price: 0, length: 0, width: 0 }],
+                notes: ''
+            });
+
+            const showToast = (message, type = 'success') => {
+                setToast({ message, type });
+                setTimeout(() => setToast(null), 3000);
+            };
+
+            useEffect(() => {
+                const initAuth = async () => {
+                  try {
+                    if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+                      await auth.signInWithCustomToken(__initial_auth_token);
+                    } else {
+                      await auth.signInAnonymously();
+                    }
+                  } catch (e) {
+                    console.error("Auth error:", e);
+                  }
+                };
+                initAuth();
+                const unsub = auth.onAuthStateChanged((u) => {
+                    setUser(u);
+                    setLoading(false);
+                });
+                return unsub;
+            }, []);
+
+            useEffect(() => {
+                if (!user) return;
+                const getPath = (col) => `artifacts/${appId}/public/data/${col}`;
+                const unsubM = db.collection(getPath('machines')).onSnapshot(s => setMachines(s.docs.map(d => ({id:d.id, ...d.data()}))), err => console.error(err));
+                const unsubP = db.collection(getPath('products')).onSnapshot(s => setProducts(s.docs.map(d => ({id:d.id, ...d.data()}))), err => console.error(err));
+                const unsubO = db.collection(getPath('orders')).onSnapshot(s => setOrders(s.docs.map(d => ({id:d.id, ...d.data()})).sort((a, b) => new Date(b.timestamp) - new Date(a.timestamp))), err => console.error(err));
+                return () => { unsubM(); unsubP(); unsubO(); };
+            }, [user]);
+
+            const handleAddMachine = async (e) => {
+                e.preventDefault();
+                if (!user) return;
+                await db.collection(`artifacts/${appId}/public/data/machines`).add({ name: newMachineName });
+                setNewMachineName('');
+                showToast("Mesin disimpan!");
+            };
+
+            const handleAddProduct = async (e) => {
+                e.preventDefault();
+                if (!user) return;
+                await db.collection(`artifacts/${appId}/public/data/products`).add({ ...newProduct, price: Number(newProduct.price) });
+                setNewProduct({ name: '', price: 0, machineId: '' });
+                showToast("Produk disimpan!");
+            };
+
+            const handleSubmitOrder = async (e) => {
+                e.preventDefault();
+                if (!user) return;
+                const ordersRef = db.collection(`artifacts/${appId}/public/data/orders`);
+                const orderData = {
+                    customer: newOrder.customer,
+                    items: newOrder.items.map(i => ({
+                        ...i, 
+                        price: Number(i.price), 
+                        quantity: Number(i.quantity),
+                        length: Number(i.length || 0),
+                        width: Number(i.width || 0),
+                        fileName: i.fileName || ''
+                    })),
+                    timestamp: new Date().toISOString(),
+                    status: 'pending',
+                    orderId: `INV-${Date.now().toString().slice(-6)}`
+                };
+                if (editingOrder) {
+                    await ordersRef.doc(editingOrder.id).update(orderData);
+                    setEditingOrder(null);
+                } else {
+                    await ordersRef.add(orderData);
+                }
+                setNewOrder({ customer: '', items: [{ productId: '', fileName: '', quantity: 1, isDone: false, price: 0, length: 0, width: 0 }], notes: '' });
+                showToast("Pesanan disimpan!");
+            };
+
+            const getProductById = (id) => products.find(p => p.id === id);
+            const getMachineById = (id) => machines.find(m => m.id === id);
+            const formatCurrency = (v) => new Intl.NumberFormat('id-ID').format(v || 0);
+            const calculateTotal = (items) => items.reduce((s, i) => s + (Number(i.price || 0) * Number(i.quantity || 0)), 0);
+            const calculateM2 = (l, w) => ((Number(l) * Number(w)) / 10000).toFixed(2);
+
+            // Filter Orders
+            const filteredAdminOrders = useMemo(() => {
+                return orders.filter(o => {
+                    const orderDate = o.timestamp.split('T')[0];
+                    return orderDate >= dateRange.start && orderDate <= dateRange.end;
+                });
+            }, [orders, dateRange]);
+
+            const filteredSalesOrders = useMemo(() => {
+                const today = getLocalDate();
+                return orders.filter(o => {
+                    const orderDate = o.timestamp.split('T')[0];
+                    const matchesSearch = o.customer.toLowerCase().includes(searchTerm.toLowerCase()) || o.orderId.toLowerCase().includes(searchTerm.toLowerCase());
+                    return orderDate === today && matchesSearch;
+                });
+            }, [orders, searchTerm]);
+
+            const toggleTaskDone = async (orderId, itemIndex) => {
+                if (!user) return;
+                const order = orders.find(o => o.id === orderId);
+                if (!order) return;
+                const newItems = [...order.items];
+                newItems[itemIndex].isDone = !newItems[itemIndex].isDone;
+                await db.collection(`artifacts/${appId}/public/data/orders`).doc(orderId).update({ items: newItems });
+            };
+
+            const exportCSV = () => {
+                if (filteredAdminOrders.length === 0) return;
+                const headers = ["ID Faktur", "Waktu", "Pelanggan", "Mesin", "Produk", "Nama File", "Ukuran", "Luas (m2)", "Qty", "Subtotal"];
+                const rows = [];
+                filteredAdminOrders.forEach(o => {
+                    o.items.forEach(it => {
+                        const prod = getProductById(it.productId);
+                        const machine = getMachineById(prod?.machineId);
+                        rows.push([o.orderId, new Date(o.timestamp).toLocaleString('id-ID'), o.customer, machine?.name || '-', prod?.name || '-', it.fileName || '-', `${it.length}x${it.width}`, ((it.length * it.width * it.quantity) / 10000).toFixed(2), it.quantity, it.price * it.quantity]);
+                    });
+                });
+                let csvContent = "data:text/csv;charset=utf-8," + headers.join(",") + "\n" + rows.map(e => e.join(",")).join("\n");
+                const encodedUri = encodeURI(csvContent);
+                const link = document.createElement("a");
+                link.setAttribute("href", encodedUri);
+                link.setAttribute("download", `Laporan_ZX_Detailed_${dateRange.start}.csv`);
+                link.click();
+            };
+
+            if (loading) return <div className="flex h-screen items-center justify-center"><Icon name="Loader2" className="animate-spin text-orange-500" size={48} /></div>;
+
+            return (
+                <div className="min-h-screen pb-20 fade-in relative font-sans text-slate-800">
+                    {toast && <div className={`fixed bottom-6 left-1/2 -translate-x-1/2 z-[300] px-6 py-3 rounded-2xl shadow-2xl text-white font-bold text-sm toast-enter ${toast.type === 'error' ? 'bg-red-600' : 'bg-orange-600'}`}>{toast.message}</div>}
+
+                    <nav className="bg-slate-950 border-b border-white/10 sticky top-0 z-50 p-4 shadow-sm flex flex-col md:flex-row justify-between items-center gap-4 no-print text-white">
+                        <div className="flex items-center gap-3">
+                            <div className="bg-orange-500 p-2.5 rounded-xl text-white shadow-lg shadow-orange-500/20"><Icon name="Logo" size={24} /></div>
+                            <div><h1 className="font-black text-xl tracking-tight uppercase">ZONA XPRESS</h1><p className="text-[10px] font-bold text-orange-400 uppercase tracking-tighter">Digital Printing System</p></div>
+                        </div>
+                        <div className="flex gap-1 bg-white/5 p-1.5 rounded-2xl border border-white/10">
+                            {['sales', 'operator', 'packing', 'admin'].map(r => (
+                                <button key={r} onClick={() => r === 'admin' && !isAdminAuthenticated ? setShowAdminLogin(true) : setRole(r)} className={`px-5 py-2 rounded-xl text-xs font-black transition-all flex items-center gap-2 ${role === r ? 'bg-orange-500 shadow-sm text-white' : 'text-slate-400 hover:text-white'}`}>{r.toUpperCase()}</button>
+                            ))}
+                        </div>
+                    </nav>
+
+                    <main className="max-w-6xl mx-auto p-4 md:p-6 no-print">
+                        {role === 'sales' && (
+                            <div className="grid grid-cols-1 gap-8">
+                                <div className="bg-white p-6 rounded-[2rem] border border-slate-100 shadow-xl shadow-slate-200/50">
+                                    <div className="flex justify-between items-center mb-6">
+                                        <h2 className="font-black text-lg flex items-center gap-2 text-slate-800 uppercase tracking-tight"><Icon name="ShoppingCart" size={20} className="text-orange-500"/> Input Order</h2>
+                                        <div className="w-1/3">
+                                            <input required className="w-full border-2 border-slate-50 p-3 rounded-xl outline-none focus:border-orange-500 bg-slate-50/50 font-black text-sm uppercase" placeholder="NAMA PELANGGAN" value={newOrder.customer} onChange={e => setNewOrder({...newOrder, customer: e.target.value})} />
+                                        </div>
+                                    </div>
+
+                                    <form onSubmit={handleSubmitOrder} className="space-y-4">
+                                        <div className="hidden md:grid grid-cols-12 gap-2 px-2 text-[10px] font-black text-slate-400 uppercase tracking-widest">
+                                            <div className="col-span-2 text-orange-500">Produk</div>
+                                            <div className="col-span-2">Nama File</div>
+                                            <div className="col-span-1 text-center">P (cm)</div>
+                                            <div className="col-span-1 text-center">L (cm)</div>
+                                            <div className="col-span-1 text-center">Qty</div>
+                                            <div className="col-span-2">Harga Special</div>
+                                            <div className="col-span-2 text-right">Subtotal</div>
+                                            <div className="col-span-1"></div>
+                                        </div>
+
+                                        <div className="space-y-2">
+                                            {newOrder.items.map((item, idx) => (
+                                                <div key={idx} className="grid grid-cols-1 md:grid-cols-12 gap-2 p-3 bg-slate-50 rounded-2xl items-center border border-transparent hover:border-orange-200 transition-all">
+                                                    <div className="col-span-2">
+                                                        <select required className="w-full p-2 rounded-lg border border-slate-200 font-bold text-xs outline-none bg-white" value={item.productId} onChange={e => {
+                                                            const p = getProductById(e.target.value);
+                                                            const items = [...newOrder.items];
+                                                            items[idx] = {...items[idx], productId: e.target.value, price: p?.price || 0};
+                                                            setNewOrder({...newOrder, items});
+                                                        }}>
+                                                            <option value="">Produk...</option>
+                                                            {products.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
+                                                        </select>
+                                                    </div>
+                                                    <div className="col-span-2">
+                                                        <input type="text" placeholder="Folder/Nama File" className="w-full p-2 rounded-lg border border-slate-200 font-bold text-xs outline-none bg-white" value={item.fileName} onChange={e => {const itms = [...newOrder.items]; itms[idx].fileName = e.target.value; setNewOrder({...newOrder, items: itms});}} />
+                                                    </div>
+                                                    <div className="col-span-1"><input type="number" step="0.1" placeholder="P" className="w-full p-2 rounded-lg border border-slate-200 font-black text-center text-xs outline-none" value={item.length || ''} onChange={e => {const itms = [...newOrder.items]; itms[idx].length = e.target.value; setNewOrder({...newOrder, items: itms});}} /></div>
+                                                    <div className="col-span-1"><input type="number" step="0.1" placeholder="L" className="w-full p-2 rounded-lg border border-slate-200 font-black text-center text-xs outline-none" value={item.width || ''} onChange={e => {const itms = [...newOrder.items]; itms[idx].width = e.target.value; setNewOrder({...newOrder, items: itms});}} /></div>
+                                                    <div className="col-span-1"><input type="number" min="1" placeholder="Qty" className="w-full p-2 rounded-lg border border-slate-200 font-black text-center text-xs outline-none" value={item.quantity} onChange={e => {const itms = [...newOrder.items]; itms[idx].quantity = e.target.value; setNewOrder({...newOrder, items: itms});}} /></div>
+                                                    <div className="col-span-2"><div className="relative"><span className="absolute left-2 top-1/2 -translate-y-1/2 text-[8px] font-black text-slate-300">Rp</span><input type="number" className="w-full pl-6 pr-2 py-2 rounded-lg border border-slate-200 font-black text-xs text-orange-600 outline-none" value={item.price} onChange={e => {const itms = [...newOrder.items]; itms[idx].price = e.target.value; setNewOrder({...newOrder, items: itms});}} /></div></div>
+                                                    <div className="col-span-2 text-right"><p className="font-black text-slate-800 text-sm">Rp {formatCurrency(item.price * item.quantity)}</p><p className="text-[9px] font-bold text-orange-500 uppercase tracking-tighter">{calculateM2(item.length, item.width)} m²</p></div>
+                                                    <div className="col-span-1 text-right">{newOrder.items.length > 1 && <button type="button" onClick={() => {const itms = [...newOrder.items]; itms.splice(idx, 1); setNewOrder({...newOrder, items: itms});}} className="p-2 text-red-300 hover:text-red-500 transition-colors"><Icon name="Trash2" size={16}/></button>}</div>
+                                                </div>
+                                            ))}
+                                        </div>
+
+                                        <div className="flex flex-col md:flex-row justify-between items-center gap-4 pt-4 border-t border-slate-100">
+                                            <button type="button" onClick={() => setNewOrder({...newOrder, items: [...newOrder.items, {productId:'', fileName: '', quantity:1, isDone:false, price:0, length: 0, width: 0}]})} className="px-6 py-3 border-2 border-dashed border-slate-200 rounded-xl text-slate-400 text-[10px] font-black uppercase tracking-widest hover:bg-slate-50 transition-all">+ Tambah Baris</button>
+                                            <div className="flex items-center gap-6">
+                                                <div className="text-right"><p className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Grand Total</p><p className="text-3xl font-black text-slate-900 leading-none text-orange-500">Rp {formatCurrency(calculateTotal(newOrder.items))}</p></div>
+                                                <button className="bg-slate-950 hover:bg-black text-orange-500 font-black px-10 py-5 rounded-2xl shadow-xl uppercase tracking-widest text-sm transition-all active:scale-95 border-b-4 border-orange-500">Simpan & Cetak</button>
+                                            </div>
+                                        </div>
+                                    </form>
+                                </div>
+
+                                <div className="space-y-4 mt-8">
+                                    <div className="flex justify-between items-center">
+                                        <h3 className="text-xs font-black uppercase tracking-widest text-slate-400">Daftar Penjualan Hari Ini</h3>
+                                        <div className="relative group max-w-xs"><Icon name="Search" className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-300" size={16} /><input className="w-full pl-10 pr-4 py-2 rounded-xl border-2 border-slate-100 outline-none focus:border-orange-500 shadow-sm font-bold bg-white text-xs" placeholder="Cari..." value={searchTerm} onChange={e => setSearchTerm(e.target.value)} /></div>
+                                    </div>
+                                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                                        {filteredSalesOrders.map(o => (
+                                            <div key={o.id} className="bg-white p-5 rounded-3xl border border-slate-50 flex justify-between items-center shadow-sm hover:shadow-md transition-all">
+                                                <div className="flex gap-4 items-center"><div className={`w-2 h-10 rounded-full ${o.status === 'completed' ? 'bg-green-500' : 'bg-orange-400'}`} /><div><p className="text-[9px] font-black text-slate-300 uppercase mb-0.5 tracking-tighter">{o.orderId}</p><h3 className="font-black text-base text-slate-800 uppercase leading-none">{o.customer}</h3><p className="text-[10px] font-black text-orange-500 mt-1">Rp {formatCurrency(calculateTotal(o.items))}</p></div></div>
+                                                <button onClick={() => setShowInvoice(o)} className="p-3 bg-slate-50 text-slate-400 hover:text-orange-500 hover:bg-orange-50 rounded-xl transition-all"><Icon name="Printer" size={18}/></button>
+                                            </div>
+                                        ))}
+                                    </div>
+                                </div>
+                            </div>
+                        )}
+
+                        {role === 'operator' && (
+                            <div className="space-y-6 fade-in">
+                                <div className="flex justify-between items-center mb-6">
+                                    <h2 className="font-black text-xl uppercase tracking-tighter text-slate-800 border-l-4 border-orange-500 pl-4">Antrean Produksi Aktif</h2>
+                                    <div className="bg-orange-100 text-orange-600 px-4 py-1 rounded-full text-[10px] font-black uppercase tracking-widest">
+                                        {orders.filter(o => o.status === 'pending').length} Pesanan Antre
+                                    </div>
+                                </div>
+
+                                <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
+                                    {orders.filter(o => o.status === 'pending').map(o => (
+                                        <div key={o.id} className="bg-white rounded-[2.5rem] border shadow-xl overflow-hidden flex flex-col hover:border-orange-200 transition-all">
+                                            <div className="bg-slate-950 p-5 text-white flex justify-between items-center">
+                                                <span className="font-black text-xs tracking-widest uppercase flex items-center gap-2"><div className="w-1.5 h-1.5 bg-orange-500 rounded-full animate-pulse"/>{o.orderId}</span>
+                                                <span className="text-[10px] font-bold opacity-50">{new Date(o.timestamp).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'})}</span>
+                                            </div>
+                                            <div className="p-7 space-y-6 flex-1 flex flex-col">
+                                                <h3 className="font-black text-2xl uppercase text-slate-900 leading-tight mb-2">{o.customer}</h3>
+                                                <div className="space-y-3 flex-1">
+                                                    {o.items.map((it, i) => (
+                                                        <div key={i} className={`flex items-center gap-3 p-4 rounded-2xl border-2 transition-all ${it.isDone ? 'bg-green-50 border-green-500' : 'bg-slate-50 border-slate-100'}`}>
+                                                            <div className="flex-1">
+                                                                <p className="text-[9px] font-black text-orange-500 uppercase mb-1 leading-none">{getMachineById(getProductById(it.productId)?.machineId)?.name || 'PROD'}</p>
+                                                                <p className={`font-black text-base uppercase leading-tight ${it.isDone ? 'line-through text-slate-400' : 'text-slate-800'}`}>
+                                                                    {getProductById(it.productId)?.name}
+                                                                </p>
+                                                                {it.fileName && (
+                                                                    <div className="flex items-center gap-1.5 mt-1 bg-white inline-flex px-2 py-0.5 rounded-md border border-slate-200">
+                                                                        <Icon name="File" size={10} className="text-slate-400" />
+                                                                        <span className="text-[10px] font-black text-slate-600 truncate max-w-[150px]">{it.fileName}</span>
+                                                                    </div>
+                                                                )}
+                                                                <p className="text-[11px] font-bold text-slate-400 mt-1">{it.length} x {it.width} cm • {it.quantity} PCS</p>
+                                                            </div>
+                                                            <button 
+                                                                onClick={() => toggleTaskDone(o.id, i)}
+                                                                className={`w-12 h-12 rounded-xl flex items-center justify-center transition-all ${it.isDone ? 'bg-green-600 text-white shadow-lg shadow-green-100' : 'bg-white border-2 border-slate-200 text-slate-300 hover:border-orange-500 hover:text-orange-500'}`}
+                                                            >
+                                                                <Icon name="Check" size={24} />
+                                                            </button>
+                                                        </div>
+                                                    ))}
+                                                </div>
+
+                                                <button 
+                                                    onClick={() => db.collection(`artifacts/${appId}/public/data/orders`).doc(o.id).update({status: 'packing'})} 
+                                                    className={`w-full font-black py-5 rounded-[1.5rem] uppercase tracking-widest text-sm transition-all active:scale-95 ${o.items.every(it => it.isDone) ? 'bg-orange-500 text-white shadow-xl shadow-orange-100' : 'bg-slate-200 text-slate-400 cursor-not-allowed'}`}
+                                                    disabled={!o.items.every(it => it.isDone)}
+                                                >
+                                                    Kirim ke Packing
+                                                </button>
+                                            </div>
+                                        </div>
+                                    ))}
+                                </div>
+                            </div>
+                        )}
+
+                        {role === 'packing' && (
+                            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
+                                {orders.filter(o => o.status === 'packing').map(o => (
+                                    <div key={o.id} className="bg-white rounded-[2.5rem] border shadow-xl overflow-hidden flex flex-col border-b-8 border-orange-500">
+                                        <div className="bg-slate-950 p-5 text-white flex justify-between items-center"><span className="font-black text-xs tracking-widest uppercase">READY TO PACK</span><Icon name="Truck" size={20} className="text-orange-500"/></div>
+                                        <div className="p-7 space-y-5 flex-1 flex flex-col"><h3 className="font-black text-2xl uppercase text-slate-800 leading-tight mb-2">{o.customer}</h3><div className="space-y-2 mb-6">{o.items.map((it, i) => (<div key={i} className="flex justify-between text-xs font-bold uppercase text-slate-500 border-b pb-2"><span>{getProductById(it.productId)?.name}</span><span>{it.quantity} PCS</span></div>))}</div><button onClick={() => db.collection(`artifacts/${appId}/public/data/orders`).doc(o.id).update({status: 'completed'})} className="w-full bg-orange-500 text-white font-black py-5 rounded-[1.5rem] shadow-lg uppercase tracking-widest text-sm mt-auto">Selesai / Terambil</button></div>
+                                    </div>
+                                ))}
+                            </div>
+                        )}
+
+                        {role === 'admin' && (
+                            <div className="space-y-8 fade-in bg-white p-8 rounded-[2.5rem] border shadow-xl">
+                                <div className="flex justify-between items-center mb-8"><div className="flex gap-1 bg-slate-100 p-1 rounded-2xl">{['reports', 'machines', 'products'].map(t => (<button key={t} onClick={() => setAdminTab(t)} className={`px-5 py-2 rounded-xl text-xs font-black transition-all ${adminTab === t ? 'bg-orange-500 shadow-sm text-white' : 'text-slate-500'}`}>{t.toUpperCase()}</button>))}</div><button onClick={() => {setIsAdminAuthenticated(false); setRole('sales');}} className="px-5 py-2 bg-red-50 text-red-500 rounded-xl font-black text-xs uppercase"><Icon name="Unlock" size={14}/></button></div>
+                                {adminTab === 'reports' && (
+                                    <div className="space-y-8">
+                                        <div className="bg-slate-50 p-6 rounded-3xl border border-slate-100 flex flex-col lg:flex-row justify-between items-center gap-6">
+                                            <div className="flex flex-col md:flex-row items-center gap-4 w-full lg:w-auto">
+                                                <div className="flex items-center gap-2 bg-white px-4 py-2 rounded-xl shadow-sm border border-slate-100"><Icon name="Calendar" size={16} className="text-orange-500" /><input type="date" className="bg-transparent font-bold text-xs outline-none" value={dateRange.start} onChange={e => setDateRange({...dateRange, start: e.target.value})} /><span className="text-slate-300">s/d</span><input type="date" className="bg-transparent font-bold text-xs outline-none" value={dateRange.end} onChange={e => setDateRange({...dateRange, end: e.target.value})} /></div>
+                                                <div className="flex gap-2"><button onClick={() => { const d = getLocalDate(); setDateRange({start:d, end:d}); }} className="px-4 py-2 bg-white border border-slate-200 rounded-xl text-[10px] font-black uppercase">Hari Ini</button><button onClick={() => { const now = new Date(); setDateRange({start: getLocalDate(new Date(now.getFullYear(), now.getMonth(), 1)), end: getLocalDate()}); }} className="px-4 py-2 bg-white border border-slate-200 rounded-xl text-[10px] font-black uppercase">Bulan Ini</button></div>
+                                            </div>
+                                            <button onClick={exportCSV} className="w-full lg:w-auto flex items-center justify-center gap-2 bg-slate-950 text-orange-500 px-8 py-3 rounded-2xl font-black uppercase text-xs shadow-lg"><Icon name="Download" size={16} /> Export CSV Detail</button>
+                                        </div>
+                                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                            <div className="bg-orange-500 p-8 rounded-[2rem] text-white shadow-lg"><p className="text-[10px] font-black opacity-50 uppercase tracking-widest mb-1">Total Omzet</p><p className="text-3xl font-black">Rp {formatCurrency(filteredAdminOrders.reduce((s,o) => s + calculateTotal(o.items), 0))}</p></div>
+                                            <div className="bg-slate-950 p-8 rounded-[2rem] text-white shadow-lg"><p className="text-[10px] font-black opacity-50 uppercase tracking-widest mb-1 text-orange-500">Total Bahan</p><p className="text-3xl font-black">{filteredAdminOrders.reduce((s,o) => s + o.items.reduce((acc, it) => acc + (it.length * it.width * it.quantity / 10000), 0), 0).toFixed(2)} m²</p></div>
+                                        </div>
+                                        <div className="overflow-x-auto">
+                                            <table className="w-full text-left text-sm">
+                                                <thead className="bg-slate-50 uppercase text-[10px] text-slate-400">
+                                                    <tr>
+                                                        <th className="p-4">Faktur / Customer</th>
+                                                        <th className="p-4 text-orange-500">Mesin / Produk</th>
+                                                        <th className="p-4">Nama File</th>
+                                                        <th className="p-4">Ukuran (Bahan)</th>
+                                                        <th className="p-4">Qty</th>
+                                                        <th className="p-4 text-right">Subtotal</th>
+                                                    </tr>
+                                                </thead>
+                                                <tbody className="divide-y divide-slate-50">
+                                                    {filteredAdminOrders.flatMap(o => o.items.map((it, idx) => {
+                                                        const prod = getProductById(it.productId);
+                                                        const machine = getMachineById(prod?.machineId);
+                                                        return (
+                                                            <tr key={`${o.id}-${idx}`} className="hover:bg-orange-50 transition-colors">
+                                                                <td className="p-4">
+                                                                    <p className="font-bold text-slate-400 text-[9px] uppercase leading-none mb-1">{o.orderId}</p>
+                                                                    <p className="font-black uppercase text-slate-800 text-xs">{o.customer}</p>
+                                                                </td>
+                                                                <td className="p-4">
+                                                                    <p className="text-[10px] font-bold text-slate-400 uppercase leading-none mb-1">{machine?.name || '-'}</p>
+                                                                    <p className="text-[10px] font-black text-slate-700 uppercase">{prod?.name || '-'}</p>
+                                                                </td>
+                                                                <td className="p-4 text-[10px] font-bold text-orange-600 italic">{it.fileName || '-'}</td>
+                                                                <td className="p-4">
+                                                                    <p className="text-[10px] font-bold text-slate-600">{it.length} x {it.width} cm</p>
+                                                                    <p className="text-[9px] font-bold text-orange-400 uppercase leading-none">{(it.length * it.width * it.quantity / 10000).toFixed(2)}m²</p>
+                                                                </td>
+                                                                <td className="p-4 text-[11px] font-black text-slate-800">{it.quantity}</td>
+                                                                <td className="p-4 font-black text-right text-orange-600 text-xs">Rp {formatCurrency(it.price * it.quantity)}</td>
+                                                            </tr>
+                                                        );
+                                                    }))}
+                                                </tbody>
+                                            </table>
+                                        </div>
+                                    </div>
+                                )}
+                                {adminTab === 'machines' && (<div className="grid md:grid-cols-2 gap-8"><form onSubmit={handleAddMachine} className="bg-slate-50 p-6 rounded-3xl space-y-4"><input className="w-full p-4 rounded-2xl border-2 border-white font-bold uppercase text-xs outline-none focus:border-orange-500" placeholder="NAMA MESIN" value={newMachineName} onChange={e => setNewMachineName(e.target.value)} /><button className="w-full bg-slate-950 text-orange-500 font-black py-4 rounded-2xl uppercase tracking-widest text-xs">Simpan Mesin</button></form><div className="space-y-2">{machines.map(m => (<div key={m.id} className="bg-white p-4 rounded-2xl border flex justify-between items-center"><span className="font-black uppercase text-sm">{m.name}</span><button onClick={() => db.collection(`artifacts/${appId}/public/data/machines`).doc(m.id).delete()} className="text-red-400"><Icon name="Trash2" size={18}/></button></div>))}</div></div>)}
+                                {adminTab === 'products' && (<div className="grid md:grid-cols-2 gap-8"><form onSubmit={handleAddProduct} className="bg-slate-50 p-6 rounded-3xl space-y-4"><input className="w-full p-4 rounded-2xl border-2 border-white font-bold uppercase text-xs outline-none focus:border-orange-500" placeholder="NAMA PRODUK" value={newProduct.name} onChange={e => setNewProduct({...newProduct, name: e.target.value})} /><input type="number" className="w-full p-4 rounded-2xl border-2 border-white font-bold text-xs outline-none focus:border-orange-500" placeholder="HARGA" value={newProduct.price} onChange={e => setNewProduct({...newProduct, price: e.target.value})} /><select className="w-full p-4 rounded-2xl border-2 border-white font-bold text-xs outline-none focus:border-orange-500" value={newProduct.machineId} onChange={e => setNewProduct({...newProduct, machineId: e.target.value})}><option value="">Pilih Mesin...</option>{machines.map(m => (<option key={m.id} value={m.id}>{m.name}</option>))}</select><button className="w-full bg-slate-950 text-orange-500 font-black py-4 rounded-2xl uppercase tracking-widest text-xs">Simpan Produk</button></form><div className="space-y-2">{products.map(p => (<div key={p.id} className="bg-white p-4 rounded-2xl border flex justify-between items-center"><div><p className="font-black uppercase text-sm">{p.name}</p><p className="text-[10px] font-bold text-slate-400 uppercase"><span className="text-orange-500">Rp {formatCurrency(p.price)}</span> • {getMachineById(p.machineId)?.name}</p></div><button onClick={() => db.collection(`artifacts/${appId}/public/data/products`).doc(p.id).delete()} className="text-red-400"><Icon name="Trash2" size={18}/></button></div>))}</div></div>)}
+                            </div>
+                        )}
+                    </main>
+
+                    {showAdminLogin && (
+                        <div className="fixed inset-0 bg-slate-950/90 backdrop-blur-md z-[100] flex items-center justify-center p-4"><div className="bg-white p-10 rounded-[2.5rem] w-full max-sm:p-6 w-full max-w-sm flex flex-col items-center"><Icon name="Lock" size={40} className="text-orange-500 mb-6" /><h2 className="font-black text-2xl uppercase text-slate-800 mb-6">Admin Login</h2><input type="password" autoFocus className="w-full border-2 border-slate-100 p-5 rounded-2xl text-center font-black outline-none mb-4 text-xl focus:border-orange-500" placeholder="••••••" value={passwordInput} onChange={e => setPasswordInput(e.target.value)} /><button onClick={() => passwordInput === ADMIN_PASSWORD ? (setIsAdminAuthenticated(true), setShowAdminLogin(false), setRole('admin'), setPasswordInput('')) : showToast('Password Salah!', 'error')} className="w-full bg-orange-500 text-white font-black py-5 rounded-[1.5rem] uppercase tracking-widest text-xs">Login</button><button onClick={() => setShowAdminLogin(false)} className="w-full text-slate-400 text-[10px] font-black mt-6 uppercase">Batal</button></div></div>
+                    )}
+
+                    {showInvoice && (
+                        <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-[100] flex items-center justify-center p-4 no-print"><div className="bg-white p-6 w-full max-w-[76mm] print-invoice shadow-2xl rounded-sm border-t-8 border-orange-500"><div className="text-center border-b-2 border-dashed border-slate-900 pb-2 mb-2"><h1 className="font-black text-2xl tracking-tighter uppercase leading-none">ZONA XPRESS</h1><p className="text-[8px] font-bold mt-1 uppercase tracking-[0.2em] text-slate-400 italic">"Xpress Growth & Print"</p></div><div className="text-[9px] flex justify-between items-center border-b border-slate-200 pb-1 mb-1 font-bold"><span>{new Date(showInvoice.timestamp).toLocaleDateString()}</span><span>{showInvoice.orderId}</span></div><div className="text-[11px] font-black uppercase mb-3 border-b border-slate-200 pb-1">{showInvoice.customer}</div><table className="w-full text-[10px] mb-3"><tbody>{showInvoice.items.map((it, i) => (<tr key={i} className="border-b border-dashed border-slate-100"><td className="py-2 pr-1 font-black uppercase leading-tight">{getProductById(it.productId)?.name} <div className="text-[7px] font-bold opacity-50 italic">{it.length}x{it.width} cm</div><div className="text-[7px] font-black text-orange-600 italic">File: {it.fileName || '-'}</div><div className="text-[8px] font-bold opacity-50">{it.quantity} PCS x {formatCurrency(it.price)}</div></td><td className="py-2 text-right font-black align-top text-slate-900">Rp{formatCurrency(it.price * it.quantity)}</td></tr>))}</tbody></table><div className="flex justify-between font-black text-xs pt-2 border-t-2 border-slate-900 uppercase"><span className="tracking-tighter">TOTAL</span><span className="text-base">Rp {formatCurrency(calculateTotal(showInvoice.items))}</span></div><div className="text-[7px] text-center mt-4 uppercase font-bold text-slate-300 tracking-widest leading-tight italic">Terima Kasih Atas Kepercayaannya!</div><div className="text-center mt-8 no-print space-y-2"><button onClick={() => window.print()} className="w-full bg-slate-950 text-orange-500 py-3 rounded-xl font-black text-[10px] uppercase flex items-center justify-center gap-2 border border-orange-500"><Icon name="Printer" size={14}/> Cetak Invoice</button><button onClick={() => setShowInvoice(null)} className="w-full text-slate-400 text-[10px] font-black uppercase">Tutup</button></div></div></div>
+                    )}
+                </div>
+            );
+        };
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+</body>
+</html>
